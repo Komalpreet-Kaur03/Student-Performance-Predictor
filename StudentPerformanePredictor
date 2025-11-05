@@ -1,0 +1,169 @@
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.preprocessing import LabelEncoder
+from sklearn.metrics import accuracy_score
+import tkinter as tk
+from tkinter import messagebox, font
+
+# -------------------------------
+# Load Dataset
+# -------------------------------
+data = pd.read_csv("student-por.csv", sep=';')  # CSV from UCI
+
+# Preprocessing
+le = LabelEncoder()
+data['sex'] = le.fit_transform(data['sex'])
+data['activities'] = le.fit_transform(data['activities'])
+data['passed'] = data['G3'].apply(lambda x: 1 if x >= 10 else 0)  # Pass if G3 >= 10
+
+features = ['studytime','failures','absences','G1','G2','activities']
+X = data[features]
+y = data['passed']
+
+# Train-test split
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+
+# Train Model
+model = RandomForestClassifier()
+model.fit(X_train, y_train)
+
+# Evaluate
+y_pred = model.predict(X_test)
+accuracy = accuracy_score(y_test, y_pred)
+print("Model Accuracy:", accuracy)
+
+# -------------------------------
+# Grade Mapping (A-G to 0-20 scale)
+# -------------------------------
+grade_mapping = {
+    "A": 18,  # 18-20
+    "B": 15,  # 15-17
+    "C": 12,  # 12-14
+    "D": 9,   # 9-11
+    "E": 6,   # 6-8
+    "F": 3,   # 3-5
+    "G": 0    # 0-2
+}
+
+# -------------------------------
+# Placeholder Function
+# -------------------------------
+def add_placeholder(entry, placeholder_text):
+    entry.insert(0, placeholder_text)
+    entry.config(fg="gray")
+    def on_focus_in(event):
+        if entry.get() == placeholder_text:
+            entry.delete(0, tk.END)
+            entry.config(fg="black")
+    def on_focus_out(event):
+        if entry.get() == "":
+            entry.insert(0, placeholder_text)
+            entry.config(fg="gray")
+    entry.bind("<FocusIn>", on_focus_in)
+    entry.bind("<FocusOut>", on_focus_out)
+
+# -------------------------------
+# Tkinter Functions
+# -------------------------------
+def predict_result():
+    try:
+        # Convert grade letters to numbers
+        g1_letter = entry_g1.get().upper()
+        g2_letter = entry_g2.get().upper()
+        g1 = grade_mapping.get(g1_letter, None)
+        g2 = grade_mapping.get(g2_letter, None)
+        
+        if g1 is None or g2 is None:
+            raise ValueError("Invalid grade entered. Use letters A-G.")
+        
+        vals = [
+            int(entry_study.get()),
+            int(entry_failures.get()),
+            int(entry_absences.get()),
+            g1,
+            g2,
+            int(entry_activities.get())
+        ]
+        
+        prediction = model.predict([vals])
+        result = "Pass" if prediction[0]==1 else "Fail"
+        messagebox.showinfo("Prediction Result", f"Predicted Result: {result}")
+        
+    except Exception as e:
+        messagebox.showerror("Error", f"Please enter valid values!\n{str(e)}")
+
+def clear_fields():
+    for entry in entries.values():
+        entry.delete(0, tk.END)
+    # Re-add placeholders
+    add_placeholder(entry_study, "e.g. 10")
+    add_placeholder(entry_failures, "e.g. 0")
+    add_placeholder(entry_absences, "e.g. 5")
+    add_placeholder(entry_g1, "A-G")
+    add_placeholder(entry_g2, "A-G")
+    add_placeholder(entry_activities, "1 or 0")
+
+def show_accuracy():
+    messagebox.showinfo("Model Accuracy", f"{accuracy*100:.2f}%")
+
+def exit_app():
+    root.destroy()
+
+# -------------------------------
+# GUI Window
+# -------------------------------
+root = tk.Tk()
+root.title("Student Performance Prediction")
+root.geometry("500x500")
+root.configure(bg="#2E4053")
+
+title_font = font.Font(family="Helvetica", size=18, weight="bold")
+label_font = font.Font(family="Helvetica", size=12)
+entry_font = font.Font(family="Helvetica", size=12)
+
+tk.Label(root, text="Student Performance Predictor", bg="#2E4053", fg="#F7DC6F", font=title_font).pack(pady=20)
+
+frame = tk.Frame(root, bg="#34495E")
+frame.pack(padx=20, pady=10, fill="both", expand=True)
+
+# Input Fields
+fields = [
+    ("Study Hours per Week", "entry_study", "e.g. 10"),
+    ("Past Failures (1=Yes,0=No)", "entry_failures", "e.g. 0"),
+    ("Attendance (%)", "entry_absences", "e.g. 5"),
+    ("Grade G1 (A-G)", "entry_g1", "A-G"),
+    ("Grade G2 (A-G)", "entry_g2", "A-G"),
+    ("Extra-Curricular (1=Yes,0=No)", "entry_activities", "1 or 0")
+]
+
+entries = {}
+for i, (label_text, var_name, placeholder) in enumerate(fields):
+    tk.Label(frame, text=label_text, bg="#34495E", fg="#ECF0F1", font=label_font).grid(row=i, column=0, padx=10, pady=8, sticky="w")
+    entry = tk.Entry(frame, font=entry_font, width=15, bg="#ECF0F1", fg="#2C3E50")
+    entry.grid(row=i, column=1, padx=10, pady=8)
+    add_placeholder(entry, placeholder)
+    entries[var_name] = entry
+
+# Assign entries
+entry_study = entries["entry_study"]
+entry_failures = entries["entry_failures"]
+entry_absences = entries["entry_absences"]
+entry_g1 = entries["entry_g1"]
+entry_g2 = entries["entry_g2"]
+entry_activities = entries["entry_activities"]
+
+# Buttons
+btn_frame = tk.Frame(root, bg="#2E4053")
+btn_frame.pack(pady=15)
+
+tk.Button(btn_frame, text="Predict", command=predict_result, bg="#F7DC6F", fg="#2E4053",
+          font=label_font, width=12, relief="raised").grid(row=0,column=0,padx=10,pady=5)
+tk.Button(btn_frame, text="Clear", command=clear_fields, bg="#85C1E9", fg="#2E4053",
+          font=label_font, width=12, relief="raised").grid(row=0,column=1,padx=10,pady=5)
+tk.Button(btn_frame, text="Show Accuracy", command=show_accuracy, bg="#82E0AA", fg="#2E4053",
+          font=label_font, width=12, relief="raised").grid(row=1,column=0,padx=10,pady=5)
+tk.Button(btn_frame, text="Exit", command=exit_app, bg="#E74C3C", fg="#ECF0F1",
+          font=label_font, width=12, relief="raised").grid(row=1,column=1,padx=10,pady=5)
+
+root.mainloop()
